@@ -1,0 +1,44 @@
+# nTex2mqtt standalone configuration example.
+# Copy to config.yml and mount it at /app/config.yml (or use the add-on options).
+
+texecom:
+    host: 192.168.0.1        # Required: panel IP address
+    udl_password: "1234"     # Optional: UDL password (default 1234)
+    port: 10001              # Optional: panel port (default 10001)
+
+mqtt:
+    host: localhost          # Optional: broker host or mqtt://host:port
+    port: 1883               # Optional: broker port
+    prefix: texecom2mqtt     # Optional: topic prefix
+    username: ""             # Optional
+    password: ""             # Optional
+    client_id: texecom2mqtt  # Optional
+    keepalive: 60            # Optional
+    clean: true              # Optional
+    retain: true             # Optional
+    retain_log: false        # Optional
+    qos: 0                   # Optional: 0, 1 or 2
+    # ca: /path/ca.crt       # Optional: TLS
+    # cert: /path/client.crt
+    # key: /path/client.key
+    # reject_unauthorized: true
+
+homeassistant:
+    discovery: false         # Optional: publish HA discovery configs
+    prefix: homeassistant    # Optional
+
+# log: info                  # trace | debug | panel | info | warning | error
+# cache: false               # cache zone/area/user data between restarts
+
+# areas:
+#     - id: "1"
+#       name: "Downstairs"
+#       full_arm: armed_away
+#       part_arm_1: armed_home
+#       code: "1234"
+#       code_arm_required: false
+#       code_disarm_required: false
+# zones:
+#     - id: "front_door"
+#       name: "Front Door"
+#       device_class: door

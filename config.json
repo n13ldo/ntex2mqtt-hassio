@@ -1,0 +1,79 @@
+{
+  "name": "nTex2mqtt",
+  "version": "1.0.0",
+  "slug": "ntex2mqtt",
+  "description": "Add-on to interface with Texecom Premier Elite alarm panels using MQTT (fixed rebuild of texecom2mqtt)",
+  "url": "https://github.com/n13ldo/ntex2mqtt-hassio",
+  "startup": "application",
+  "boot": "auto",
+  "init": false,
+  "options": {
+    "log": "info",
+    "cache": false,
+    "texecom": {
+      "host": ""
+    },
+    "mqtt": {
+      "host": "core-mosquitto"
+    },
+    "homeassistant": {
+      "discovery": true
+    },
+    "areas": [],
+    "zones": []
+  },
+  "schema": {
+    "log": "str?",
+    "cache": "bool?",
+    "texecom": {
+      "host": "str",
+      "udl_password": "password?",
+      "port": "int?"
+    },
+    "mqtt": {
+      "host": "str?",
+      "port": "int?",
+      "prefix": "str?",
+      "username": "str?",
+      "password": "password?",
+      "retain": "bool?",
+      "retain_log": "bool?",
+      "qos": "int(0,2)?",
+      "client_id": "str?",
+      "keepalive": "int?",
+      "ca": "str?",
+      "cert": "str?",
+      "key": "str?",
+      "reject_unauthorized": "bool?"
+    },
+    "homeassistant": {
+      "discovery": "bool?",
+      "prefix": "str?"
+    },
+    "zones": [
+      {
+        "id": "str?",
+        "name": "str?",
+        "device_class": "str?"
+      }
+    ],
+    "areas": [
+      {
+        "id": "str?",
+        "name": "str?",
+        "full_arm": "str?",
+        "part_arm_1": "str?",
+        "part_arm_2": "str?",
+        "part_arm_3": "str?",
+        "code": "str?",
+        "code_arm_required": "bool?",
+        "code_disarm_required": "bool?"
+      }
+    ]
+  },
+  "arch": [
+    "amd64",
+    "armv7",
+    "aarch64"
+  ]
+}

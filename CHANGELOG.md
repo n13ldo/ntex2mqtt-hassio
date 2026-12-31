@@ -1,0 +1,50 @@
+# Changelog — nTex2mqtt
+
+## 1.0.0 (2026-12-31)
+
+First release of **nTex2mqtt**, an independent Python rebuild of Daniel
+Chesterton's `texecom2mqtt` (last shipped as v1.2.3; source went private under
+an NDA with Texecom). The wire protocol was recovered by extracting the
+compiled JavaScript from the shipped v1.2.3 Docker image and cross-checking it
+against an independent open-source implementation.
+
+### Behaviour parity
+
+Identical to texecom2mqtt 1.2.3 apart from the fixes below:
+
+-   Same MQTT topic layout (`texecom2mqtt/zone/*`, `area/*`, `log`, `power`,
+    `status`, `config`, `text`, `datetime`) and the same Home Assistant
+    discovery payloads, unique ids and device block — so entities and
+    dashboards carry over unchanged when switching between the two add-ons.
+-   Same configuration schema and defaults — options can be mirrored 1:1
+    between texecom2mqtt and nTex2mqtt.
+-   Same protocol: `'t' + type + length + sequence + command + body + CRC-8`
+    framing, CRC-8 (poly 0x85, init 0xFF), the `03 5A A2` serial hello,
+    30 s keepalive, event-message subscriptions and area/zone state machine.
+-   Confirmed against live hardware (Premier Elite 24, V6.05.03LS1): the
+    serial number is returned as ASCII text at offset 3 of the 11-byte
+    response.
+
+### Fixes and improvements over texecom2mqtt 1.2.3
+
+-   **No more crash-and-restart cycles.** The original called
+    `process.exit(1)` on any panel disconnect, MQTT close or unhandled
+    rejection and relied on the add-on watchdog. nTex2mqtt reconnects the
+    panel with exponential backoff (1 s → 60 s) and keeps running.
+-   **Corrupt frames no longer kill the session.** A bad CRC or unexpected
+    start byte is logged and the stream re-synchronises. (The 1.2.3 crash of
+    2026-12-31 19:40 was exactly this: one garbled frame → exit → a restart
+    storm against the panel's single-connection ComIP.)
+-   **Gentler on the ComIP module.** Because reconnects back off instead of
+    looping every ~3 s, the panel has time to release the previous session,
+    which was the root cause of the "Command serial timed out 5 times"
+    restart loops.
+-   **MQTT self-heals independently** of the panel connection, publishes a
+    retained `offline` will, and re-syncs full state on every (re)connect.
+-   **Non-blocking MQTT connect** — a slow or unreachable broker no longer
+    stalls the panel session.
+-   **Isolated event handlers** — one bad panel message cannot take the app
+    down.
+-   **Graceful shutdown** on SIGINT/SIGTERM.
+-   Verified with 94 automated tests (protocol unit tests + end-to-end tests
+    against a simulated panel) plus a Docker build/run check.
