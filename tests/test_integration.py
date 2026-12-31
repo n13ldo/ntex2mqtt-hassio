@@ -146,6 +146,7 @@ async def test_panel_cycle():
     check("sent GetAreaFlags", Command.GET_AREA_FLAGS in cmds)
     check("sent SetEventMessages", Command.SET_EVENT_MESSAGES in cmds)
     check("sent GetSystemPower", Command.GET_SYSTEM_POWER in cmds)
+    check("sent SetDateTime on init", Command.SET_DATE_TIME in cmds)
     check("sent ArmArea", Command.ARM_AREA in cmds)
     check("sent DisarmArea", Command.DISARM_AREA in cmds)
     check("sent SetLCDDisplay", Command.SET_LCD_DISPLAY in cmds)

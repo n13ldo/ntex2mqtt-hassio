@@ -13,6 +13,11 @@ or the identical device+name pairing creates `_2`-suffixed duplicates.
 Inbound topic consumers (the `texecom2mqtt/datetime` script, the
 `texecom2mqtt/log` Node-RED flow) must be repointed to the new prefix.
 
+It also keeps the panel's clock right on every connect/reconnect
+(`SetDateTime` from the host's NTP-synced clock), so the nightly
+`03:00` datetime push is no longer required — the existing script keeps
+working unchanged and simply becomes a redundant (harmless) extra sync.
+
 ## 1.0.1 (2026-12-31)
 
 Backports from texecom2mqtt 1.3.1 (branch `1.0.1-131`). Investigating why

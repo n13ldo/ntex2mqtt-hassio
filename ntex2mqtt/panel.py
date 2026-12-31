@@ -19,6 +19,7 @@ from __future__ import annotations
 import asyncio
 import socket
 import time
+from datetime import datetime
 from typing import Awaitable, Callable, Optional
 
 from . import cache as cache_mod
@@ -917,6 +918,13 @@ class PanelClient:
         else:
             self.log.info("Serial number: %s", self.device.get("serial_number"))
             self.log.info("Panel: %s (%s)", self.device["model"], self.device["firmware_version"])
+
+        # Keep the panel's clock right on every (re)connect: the original
+        # relied on an external MQTT push (texecom2mqtt/datetime, e.g. a
+        # 03:00 automation) instead. The host clock is NTP-synced, so the
+        # panel never drifts more than one session.
+        if not await self.set_datetime(datetime.now()):
+            self.log.warning("could not set panel date/time; continuing")
 
         if not await self.set_event_messages(EVENT_MESSAGES):
             self.log.error("Could not set event messages")
