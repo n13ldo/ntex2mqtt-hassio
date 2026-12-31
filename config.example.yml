@@ -9,10 +9,10 @@ texecom:
 mqtt:
     host: localhost          # Optional: broker host or mqtt://host:port
     port: 1883               # Optional: broker port
-    prefix: texecom2mqtt     # Optional: topic prefix
+    prefix: ntex2mqtt        # Optional: topic prefix
     username: ""             # Optional
     password: ""             # Optional
-    client_id: texecom2mqtt  # Optional
+    client_id: ntex2mqtt     # Optional
     keepalive: 60            # Optional
     clean: true              # Optional
     retain: true             # Optional

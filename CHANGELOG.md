@@ -1,5 +1,18 @@
 # Changelog — nTex2mqtt
 
+## 1.0.2 (2026-12-31)
+
+nTex2mqtt now presents itself as **ntex2mqtt** everywhere in HA instead of
+masquerading under the old addon's name. The default MQTT topic prefix and
+client id are `ntex2mqtt`, so topics, discovery unique ids
+(`ntex2mqtt.zone.*`, `ntex2mqtt.area.*`) and broker identity are all its own.
+Discovery device identity is unchanged (panel serial `1047262`, device name
+"Texecom Premier Elite 24"), so entity ids survive the switch — but remove
+the old texecom2mqtt entities (their retained topics) before the first run,
+or the identical device+name pairing creates `_2`-suffixed duplicates.
+Inbound topic consumers (the `texecom2mqtt/datetime` script, the
+`texecom2mqtt/log` Node-RED flow) must be repointed to the new prefix.
+
 ## 1.0.1 (2026-12-31)
 
 Backports from texecom2mqtt 1.3.1 (branch `1.0.1-131`). Investigating why

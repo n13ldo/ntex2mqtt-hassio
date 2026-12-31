@@ -30,9 +30,14 @@ process alive instead:
     re-syncs state on every (re)connect.
 -   Every event handler is isolated; one bad panel message can't kill the app.
 
-Everything else — topics, discovery payloads, unique ids, defaults, config
-schema — is **identical to texecom2mqtt 1.2.3**, so entities, dashboards and
-automations carry over unchanged. See `CHANGELOG.md` for the full list.
+Everything else — discovery payload shapes, defaults, config schema — is
+**identical to texecom2mqtt 1.2.3**. From v1.0.2 nTex2mqtt presents itself as
+`ntex2mqtt` rather than masquerading under the old name: the default topic
+prefix and MQTT client id are `ntex2mqtt`, and discovery unique ids become
+`ntex2mqtt.zone.*` / `ntex2mqtt.area.*`. Entity ids still survive the switch,
+because the discovery device (panel serial) and entity names are unchanged —
+but remove the old texecom2mqtt entities first (see below). See
+`CHANGELOG.md` for the full list.
 
 ## Install alongside texecom2mqtt
 
@@ -49,14 +54,18 @@ them and compare:
 3.  **Mirror the config**: open texecom2mqtt's Configuration tab and copy its
     options into nTex2mqtt's (the schema is identical, so it's a 1:1 copy —
     panel host, UDL password, MQTT broker details, area mappings).
-4.  **Run one at a time.** The panel's ComIP module only serves one client at
-    a time, so stop texecom2mqtt and start nTex2mqtt (or vice versa). Because
-    both use the same topic prefix and discovery unique ids, the entities and
-    dashboard stay exactly the same when you switch.
+4.  **Clear the old entities, then run one at a time.** The panel's ComIP
+    module only serves one client at a time. Before starting nTex2mqtt for
+    the first time, delete texecom2mqtt's retained topics (its state topics
+    and the `homeassistant/*/texecom2mqtt/*/config` discovery configs) —
+    otherwise the identical device+name pairing creates `_2`-suffixed
+    duplicates instead of reusing the existing entity ids. After that, stop
+    texecom2mqtt and start nTex2mqtt (or vice versa): entity ids, dashboards
+    and automations carry over unchanged.
 
-> If you ever want both running simultaneously, give nTex2mqtt a different
-> `mqtt.client_id` (and ideally `mqtt.prefix`) in its own config — otherwise
-> the two clients share an id and kick each other off the broker.
+> The defaults already differ (`ntex2mqtt` vs `texecom2mqtt` for client id and
+> prefix), so the two apps won't kick each other off the broker — the ComIP
+> single-connection limit is the only reason to run one at a time.
 
 The **watchdog** is no longer needed for nTex2mqtt (it reconnects on its own),
 but leaving it enabled is harmless.
@@ -68,12 +77,13 @@ docker build -t ntex2mqtt .
 docker run -d -v $PWD/config.yml:/app/config.yml --name ntex2mqtt ntex2mqtt
 ```
 
-See `config.example.yml` for the full option set (identical to texecom2mqtt's).
+See `config.example.yml` for the full option set (same schema as
+texecom2mqtt's; prefix and client id default to `ntex2mqtt`).
 
 ## Configuration
 
-Identical schema and defaults to texecom2mqtt 1.2.3 — see its README for the
-full option reference. Key points:
+Same schema and defaults as texecom2mqtt 1.2.3, except the topic prefix and
+client id default to `ntex2mqtt`. Key points:
 
 | Option | Default | Description |
 |---|---|---|
@@ -81,8 +91,8 @@ full option reference. Key points:
 | `texecom.udl_password` | `1234` | UDL password (not the arm/disarm code) |
 | `texecom.port` | `10001` | Panel TCP port |
 | `mqtt.host` | `localhost` (`core-mosquitto` in the add-on) | Broker host |
-| `mqtt.prefix` | `texecom2mqtt` | Topic prefix |
-| `mqtt.client_id` | `texecom2mqtt` | MQTT client id |
+| `mqtt.prefix` | `ntex2mqtt` | Topic prefix |
+| `mqtt.client_id` | `ntex2mqtt` | MQTT client id |
 | `homeassistant.discovery` | `false` (`true` in the add-on) | HA discovery |
 | `log` | `info` | `trace`/`debug`/`panel`/`info`/`warning`/`error` |
 | `cache` | `false` | Cache zone/area data between restarts |
@@ -90,9 +100,9 @@ full option reference. Key points:
 
 ## MQTT topics
 
-Identical to texecom2mqtt: `texecom2mqtt/status`, `.../config`, `.../power`,
-`.../area/<slug>` (+ `/command`), `.../zone/<slug>`, `.../log`, `.../text`,
-`.../datetime`.
+Under the `ntex2mqtt` prefix (v1.0.2+): `ntex2mqtt/status`, `.../config`,
+`.../power`, `.../area/<slug>` (+ `/command`), `.../zone/<slug>`, `.../log`,
+`.../text`, `.../datetime`. Payload shapes are identical to texecom2mqtt's.
 
 ## Development & tests
 

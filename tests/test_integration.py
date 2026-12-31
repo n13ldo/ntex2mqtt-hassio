@@ -133,6 +133,10 @@ async def test_panel_cycle():
     check("disarm", await panel.disarm(area1))
     check("set text", await panel.set_text("Hello"))
 
+    from ntex2mqtt.config import _default_config
+    check("default prefix is ntex2mqtt", _default_config()["mqtt"]["prefix"] == "ntex2mqtt")
+    check("default client_id is ntex2mqtt", _default_config()["mqtt"]["client_id"] == "ntex2mqtt")
+
     cmds = [c for c, _ in model.received]
     check("sent Login", Command.LOGIN in cmds)
     check("sent GetPanelIdentification", Command.GET_PANEL_IDENTIFICATION in cmds)

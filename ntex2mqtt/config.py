@@ -40,10 +40,10 @@ def _default_config() -> dict:
         "mqtt": {
             "host": "localhost",
             "port": None,
-            "prefix": "texecom2mqtt",
+            "prefix": "ntex2mqtt",
             "username": "",
             "password": "",
-            "client_id": "texecom2mqtt",
+            "client_id": "ntex2mqtt",
             "keepalive": 60,
             "clean": True,
             "retain": True,
