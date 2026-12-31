@@ -4,14 +4,23 @@ state publisher against a fake MQTT sink. Run: python tests/test_integration.py
 
 import asyncio
 import os
+import socket
 import sys
+import tempfile
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, os.path.dirname(__file__))
 
 from ntex2mqtt.log import create_logger
 from ntex2mqtt.panel import PanelClient
-from ntex2mqtt.protocol import AreaState, Command, ZoneState, ZoneType
+from ntex2mqtt.protocol import (
+    AreaState,
+    Command,
+    LogEventGroupType,
+    LogEventType,
+    ZoneState,
+    ZoneType,
+)
 from ntex2mqtt.publisher import StatePublisher
 from ntex2mqtt.topics import Topics
 from fake_panel import FakePanel
@@ -30,7 +39,13 @@ def check(name, cond):
         print(f"  FAIL {name}")
 
 
-def make_config(port: int) -> dict:
+def make_config(
+    port: int,
+    *,
+    cache: bool = False,
+    zones: list | None = None,
+    areas: list | None = None,
+) -> dict:
     return {
         "texecom": {"host": "127.0.0.1", "port": port, "udl_password": "1234"},
         "mqtt": {
@@ -40,7 +55,7 @@ def make_config(port: int) -> dict:
             "qos": 0, "ca": None, "cert": None, "key": None, "reject_unauthorized": None,
         },
         "homeassistant": {"discovery": False, "prefix": "homeassistant"},
-        "zones": [], "areas": [], "log": "warning", "cache": False,
+        "zones": zones or [], "areas": areas or [], "log": "warning", "cache": cache,
     }
 
 
@@ -171,13 +186,100 @@ async def test_publisher():
     cmds = [c for c, _ in model.received]
     check("text command reaches panel", Command.SET_LCD_DISPLAY in cmds)
 
+    # A panel log event is published exactly once, with its entity attached.
+    log_before = len([1 for t, _ in mqtt.published if t == mqtt.topics.log()])
+    await panel.handle_log_event(
+        {
+            "type": int(LogEventType.ARM_FAILED),
+            "group_type": int(LogEventGroupType.NOT_REPORTED),
+            "areas": 1,
+            "parameter": 1,
+        }
+    )
+    log_publishes = [p for t, p in mqtt.published if t == mqtt.topics.log()]
+    check("log event published exactly once", len(log_publishes) == log_before + 1)
+    check(
+        "log event carries zone entity",
+        bool(log_publishes) and log_publishes[-1].get("entity", {}).get("zone_id") == "front_door",
+    )
+
     await panel.close()
+    await model.stop()
+
+
+async def test_backports():
+    """The five guards backported from texecom2mqtt 1.3.1 (branch 1.0.1-131)."""
+    print("1.3.1 backports:")
+    model = FakePanel(zones=12, area_names=("Downstairs", "Upstairs"), zone_defs=zone_defs())
+    port = await model.start()
+
+    # -- feature 1: TCP keepalive on the panel socket
+    panel = PanelClient(make_config(port), create_logger("warning"))
+    panel.wire_event_handlers()
+    check("backport panel connects", await panel.connect())
+    sock = panel._writer.transport.get_extra_info("socket")
+    check("TCP keepalive enabled on panel socket", bool(sock.getsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE)))
+    await panel.login("1234")
+    await panel.initialize()
+
+    # -- feature 2: unknown area state is skipped, known states still apply
+    area1 = panel.areas[0]
+    before = area1["status"]
+    await panel.handle_area_event({"area_number": area1["number"], "area_state": 99})
+    check("unknown area state ignored", area1["status"] == before)
+    await panel.handle_area_event({"area_number": area1["number"], "area_state": int(AreaState.IN_EXIT)})
+    check("known area state still applied", area1["status"] == AreaState.IN_EXIT)
+
+    # -- feature 3: priority alarm restore refreshes area states
+    area1["status"] = AreaState.ARMED
+    await panel.handle_log_event(
+        {
+            "type": int(LogEventType.GUARD),
+            "group_type": int(LogEventGroupType.PRIORITY_ALARM_RESTORE),
+            "areas": 1,
+            "parameter": 2,
+        }
+    )
+    check("priority alarm restore refreshes areas", area1["status"] == AreaState.DISARMED)
+
+    # -- feature 4: muting events on shutdown completes against a live panel
+    await panel.mute_events()
+    check("mute_events completes", True)
+    await panel.close()
+
+    # -- feature 5: cache stores raw data and re-applies config overrides
+    cache_file = os.path.join(tempfile.mkdtemp(prefix="ntex2mqtt-test-"), "cache.json")
+    os.environ["NTEX2MQTT_CACHE_FILE"] = cache_file
+    cfg_a = make_config(port, cache=True, zones=[{"id": "front_door", "name": "Entrance"}])
+    panel_a = PanelClient(cfg_a, create_logger("warning"))
+    panel_a.wire_event_handlers()
+    check("panel A connects", await panel_a.connect())
+    await panel_a.login("1234")
+    await panel_a.initialize()
+    check("cache file written", os.path.exists(cache_file))
+    check("panel A applied its override", panel_a._get_zone(1)["name"] == "Entrance")
+
+    cfg_b = make_config(
+        port, cache=True, zones=[{"id": "front_door", "name": "PORCH", "device_class": "motion"}]
+    )
+    panel_b = PanelClient(cfg_b, create_logger("warning"))
+    check("panel B loads from cache", await panel_b.connect())
+    zb = panel_b._get_zone(1)
+    check("cached zone re-applies NEW override", zb["name"] == "PORCH")
+    check("cached zone device_class updated", zb["home_assistant"]["device_class"] == "motion")
+    check("cached areas rebuilt", [a["id"] for a in panel_b.areas] == ["A", "B"])
+    check("cached zones rebuilt", len(panel_b.zones) == 4)
+    check("cached zone area links intact", any(a["id"] == "A" for a in zb["areas"]))
+    await panel_a.close()
+    await panel_b.close()
+    os.environ.pop("NTEX2MQTT_CACHE_FILE", None)
     await model.stop()
 
 
 async def main():
     await test_panel_cycle()
     await test_publisher()
+    await test_backports()
     print(f"\n{PASS} passed, {FAIL} failed")
     return 1 if FAIL else 0
 

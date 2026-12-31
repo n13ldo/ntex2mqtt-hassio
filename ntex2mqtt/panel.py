@@ -17,6 +17,7 @@ resilience-first redesign:
 from __future__ import annotations
 
 import asyncio
+import socket
 import time
 from typing import Awaitable, Callable, Optional
 
@@ -137,6 +138,7 @@ class PanelClient:
             self.log.error("Could not connect to panel: %s", exc)
             return False
         self._disconnect_event.clear()
+        self._enable_tcp_keepalive()
         self.log.info("Connected to panel, sleeping %ss...", POST_CONNECT_SLEEP_SECONDS)
         await asyncio.sleep(POST_CONNECT_SLEEP_SECONDS)
 
@@ -146,9 +148,24 @@ class PanelClient:
             if cached:
                 self.log.debug("Fetched data from cache")
                 self.device = cached.get("device")
-                self.areas = cached.get("areas", [])
-                self.zones = cached.get("zones", [])
                 self.users = cached.get("users", [])
+                # Rebuild zones/areas from the raw cached panel data through
+                # the same config-override path as a live fetch, so config
+                # changes take effect with cache: true (1.3.1 backport).
+                self.areas = [
+                    self._build_area(a.get("panel_name", ""), a["number"])
+                    for a in cached.get("areas", [])
+                ]
+                self.zones = [
+                    self._build_zone(
+                        z.get("panel_name", ""),
+                        z["number"],
+                        z["type"],
+                        z.get("areas", []),
+                        self.areas,
+                    )
+                    for z in cached.get("zones", [])
+                ]
                 self._read_task = asyncio.create_task(self._read_loop())
                 return True
 
@@ -160,6 +177,28 @@ class PanelClient:
             return False
         self._read_task = asyncio.create_task(self._read_loop())
         return True
+
+    def _enable_tcp_keepalive(self) -> None:
+        """Enable TCP keepalive on the panel socket (10 s idle).
+
+        Backport of 1.3.1's ``socket.setKeepAlive(true, 10000)``: a dead
+        connection (panel or network dropping without a FIN) is detected by
+        the kernel instead of waiting on the next command timeout.
+        """
+        try:
+            sock = self._writer.transport.get_extra_info("socket")
+            if sock is None:
+                return
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
+            for option, value in (
+                (getattr(socket, "TCP_KEEPIDLE", None), 10),
+                (getattr(socket, "TCP_KEEPINTVL", None), 10),
+                (getattr(socket, "TCP_KEEPCNT", None), 3),
+            ):
+                if option is not None:
+                    sock.setsockopt(socket.IPPROTO_TCP, option, value)
+        except OSError:
+            self.log.debug("could not enable TCP keepalive on panel socket")
 
     async def get_serial_number(self) -> Optional[bytes]:
         """Fetch the serial number: the raw ``03 5A A2`` hello, first command."""
@@ -252,7 +291,9 @@ class PanelClient:
             elif event_type == EventType.AREA:
                 await self.emit("area_event", parse_area_event(event_data))
             elif event_type == EventType.LOG:
-                await self.emit("log_event", parse_log_event(event_data))
+                # Raw protocol event; the handler turns it into the processed
+                # "log_event" (with entity) that the publisher consumes.
+                await self.emit("panel_log_event", parse_log_event(event_data))
             elif event_type == EventType.USER:
                 await self.emit("user_event", parse_user_event(event_data))
             elif event_type == EventType.OUTPUT:
@@ -296,6 +337,20 @@ class PanelClient:
                 await self._read_task
             except asyncio.CancelledError:
                 pass
+
+    async def mute_events(self) -> None:
+        """Stop the panel streaming events during graceful shutdown.
+
+        1.3.1 backport of ``end()``: ``setEventMessages(0)`` before closing so
+        the panel goes quiet while we disconnect. Bounded by a short timeout so
+        a half-dead session cannot delay shutdown.
+        """
+        if not (self.init_complete and self.is_connected()):
+            return
+        try:
+            await asyncio.wait_for(self.set_event_messages(0), timeout=2.0)
+        except asyncio.TimeoutError:
+            self.log.debug("timed out muting panel event messages")
 
     async def close(self) -> None:
         self.init_complete = False
@@ -350,6 +405,75 @@ class PanelClient:
         self.areas = sorted(area_set.values(), key=lambda a: a["id"])
         self.users = []
 
+    def _build_area(self, panel_name: str, number: int) -> dict:
+        """Create an area dict from raw panel data, applying config overrides.
+
+        Shared by the live-fetch and cache-rebuild paths so cached data is
+        always re-merged with the current configuration (1.3.1 backport:
+        ``createAreaFromPanelArea``).
+        """
+        number_of_areas = area_count(self.device["zones"])
+        area_id = area_identifier(number_of_areas, number)
+        name = panel_name if panel_name else f"Area {area_id}"
+        area_slug = slugify(name)
+        override = next(
+            (a for a in self.config["areas"] if config_mod.match_area(a["id"], area_id, area_slug, number)),
+            None,
+        )
+        if override and override.get("name"):
+            name = override["name"]
+        home_assistant = {}
+        if override:
+            for key in (
+                "full_arm", "part_arm_1", "part_arm_2", "part_arm_3",
+                "code", "code_arm_required", "code_disarm_required",
+            ):
+                if key in override:
+                    home_assistant[key] = override[key]
+        return {
+            "id": area_id,
+            "original_slug": area_slug,
+            "panel_name": panel_name,
+            "name": name,
+            "number": number,
+            "slug": slugify(name),
+            "status": AreaState.DISARMED,
+            "part_arm": None,
+            "last_active_zone": None,
+            "home_assistant": home_assistant,
+        }
+
+    def _build_zone(
+        self, panel_name: str, number: int, zone_type: int, area_numbers: list, areas: list
+    ) -> dict:
+        """Create a zone dict from raw panel data, applying config overrides.
+
+        Shared by the live-fetch and cache-rebuild paths (1.3.1 backport:
+        ``createZoneFromPanelZone``).
+        """
+        name = panel_name if panel_name else f"Zone {number}"
+        base_slug = slugify(name)
+        override = next(
+            (z for z in self.config["zones"] if config_mod.match_zone(z["id"], base_slug, number)),
+            None,
+        )
+        if override and override.get("name"):
+            name = override["name"]
+        home_assistant = {}
+        if override and override.get("device_class"):
+            home_assistant["device_class"] = override["device_class"]
+        return {
+            "original_slug": base_slug,
+            "panel_name": panel_name,
+            "number": number,
+            "name": name,
+            "type": zone_type,
+            "areas": [a for a in areas if a["number"] in area_numbers],
+            "home_assistant": home_assistant,
+            "slug": slugify(name),
+            "status": ZoneState.SECURE,
+        }
+
     async def _get_all_areas(self) -> list[dict]:
         number_of_areas = area_count(self.device["zones"])
         loop_count = (number_of_areas + 7) // 8
@@ -364,33 +488,9 @@ class PanelClient:
             for j in range(fetch):
                 panel_name = normalize(result[j * 16 : (j + 1) * 16])
                 number = start + j
-                area_id = area_identifier(number_of_areas, number)
-                name = panel_name if panel_name else f"Area {area_id}"
-                area_slug = slugify(name)
-                override = next(
-                    (a for a in self.config["areas"] if config_mod.match_area(a["id"], area_id, area_slug, number)),
-                    None,
-                )
-                if override and override.get("name"):
-                    name = override["name"]
-                home_assistant = {}
-                if override:
-                    for key in ("full_arm", "part_arm_1", "part_arm_2", "part_arm_3", "code", "code_arm_required", "code_disarm_required"):
-                        if key in override:
-                            home_assistant[key] = override[key]
-                area = {
-                    "id": area_id,
-                    "original_slug": area_slug,
-                    "name": name,
-                    "number": number,
-                    "slug": slugify(name),
-                    "status": AreaState.DISARMED,
-                    "part_arm": None,
-                    "last_active_zone": None,
-                    "home_assistant": home_assistant,
-                }
+                area = self._build_area(panel_name, number)
                 areas.append(area)
-                self.log.info("Fetched Area %s: %s", area_id, name)
+                self.log.info("Fetched Area %s: %s", area["id"], area["name"])
         return areas
 
     async def _get_all_zones(self, all_areas: list[dict]) -> list[dict]:
@@ -403,43 +503,20 @@ class PanelClient:
             zone_type = result[0]
             if zone_type == ZoneType.NOT_USED:
                 continue
-            zone_areas = []
+            area_numbers = []
             for j in range(size):
                 bitmap = result[size - j]
                 for k in range(8):
                     if bitmap & (1 << k):
-                        area_number = k + 1 + j * 8
-                        area = next((a for a in all_areas if a["number"] == area_number), None)
-                        if area:
-                            zone_areas.append(area)
+                        area_numbers.append(k + 1 + j * 8)
             panel_name = normalize(result[size + 1 :])
-            name = panel_name if panel_name else f"Zone {number}"
-            base_slug = slugify(name)
-            override = next(
-                (z for z in self.config["zones"] if config_mod.match_zone(z["id"], base_slug, number)),
-                None,
-            )
-            if override and override.get("name"):
-                name = override["name"]
-            home_assistant = {}
-            if override and override.get("device_class"):
-                home_assistant["device_class"] = override["device_class"]
-            zone = {
-                "original_slug": base_slug,
-                "number": number,
-                "name": name,
-                "type": zone_type,
-                "areas": zone_areas,
-                "home_assistant": home_assistant,
-                "slug": slugify(name),
-                "status": ZoneState.SECURE,
-            }
+            zone = self._build_zone(panel_name, number, zone_type, area_numbers, all_areas)
             zones.append(zone)
-            area_ids = ", ".join(a["id"] for a in zone_areas)
+            area_ids = ", ".join(a["id"] for a in zone["areas"])
             self.log.info(
                 "Fetched Zone %d: %s (Type: %s; Areas: %s)",
                 number,
-                name,
+                zone["name"],
                 ZONE_TYPE_DESCRIPTIONS.get(zone_type, str(zone_type)),
                 area_ids,
             )
@@ -653,7 +730,17 @@ class PanelClient:
         area = self._get_area(event["area_number"])
         if not area:
             return
-        status = event["area_state"]
+        try:
+            status = AreaState(event["area_state"])
+        except ValueError:
+            # 1.3.1 backport: the panel can send an area state this build
+            # doesn't know about; skip it rather than corrupt area state.
+            self.log.warning(
+                "ignoring unknown area state %r for area %s",
+                event["area_state"],
+                area["name"],
+            )
+            return
         part_arm = self.last_part_arm if status == AreaState.PART_ARMED else None
         last_active = self._get_zone(self.last_active_zones.get(area["number"])) if area["number"] in self.last_active_zones else None
         if (
@@ -726,7 +813,10 @@ class PanelClient:
                     self.log.info("Zone %s in %s", zone["name"], alarm_type)
                     for area in zone["areas"]:
                         self.last_active_zones[area["number"]] = event["parameter"]
-            if etype == LogEventType.FIRE and group == LogEventGroupType.FIRE_ALARM_END:
+            # 1.3.1 backport: refresh area state after a fire alarm ends *or*
+            # a priority alarm restores — not just fire events — so the alarm
+            # entity always recovers.
+            if group in (LogEventGroupType.FIRE_ALARM_END, LogEventGroupType.PRIORITY_ALARM_RESTORE):
                 await self._update_area_states()
                 await self.emit("load_data")
         elif etype in (LogEventType.PART_ARM_1, LogEventType.QUICK_PART_ARM_1, LogEventType.REMOTE_PART_ARM_1):
@@ -799,12 +889,26 @@ class PanelClient:
             self.log.info("Panel: %s (%s)", self.device["model"], self.device["firmware_version"])
             await self.load_initial_data()
             if self.config["cache"]:
+                # Store raw panel data only; config overrides are re-applied
+                # on every load (1.3.1 backport), so cache: true no longer
+                # freezes stale names/mappings.
                 if save_cache(
                     {
                         "users": self.users,
-                        "zones": self.zones,
-                        "areas": self.areas,
                         "device": self.device,
+                        "areas": [
+                            {"panel_name": a.get("panel_name", ""), "number": a["number"]}
+                            for a in self.areas
+                        ],
+                        "zones": [
+                            {
+                                "panel_name": z.get("panel_name", ""),
+                                "number": z["number"],
+                                "type": z["type"],
+                                "areas": [a["number"] for a in z["areas"]],
+                            }
+                            for z in self.zones
+                        ],
                     }
                 ):
                     self.log.debug("Saved cache data to disk")
@@ -827,7 +931,7 @@ class PanelClient:
     def wire_event_handlers(self) -> None:
         self.on("area_event", self.handle_area_event)
         self.on("zone_event", self.handle_zone_event)
-        self.on("log_event", self.handle_log_event)
+        self.on("panel_log_event", self.handle_log_event)
         self.on("user_event", self.handle_user_event)
         self.on("output_event", self.handle_output_event)
 

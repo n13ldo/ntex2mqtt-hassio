@@ -11,12 +11,17 @@ import json
 import os
 from typing import Optional
 
-CACHE_FILE = os.environ.get("NTEX2MQTT_CACHE_FILE", "/tmp/ntex2mqtt_cache.json")
+DEFAULT_CACHE_FILE = "/tmp/ntex2mqtt_cache.json"
+
+
+def cache_file() -> str:
+    """Resolve the cache file path at call time so tests can redirect it."""
+    return os.environ.get("NTEX2MQTT_CACHE_FILE", DEFAULT_CACHE_FILE)
 
 
 def load_cache() -> Optional[dict]:
     try:
-        with open(CACHE_FILE, "r", encoding="utf-8") as fh:
+        with open(cache_file(), "r", encoding="utf-8") as fh:
             return json.load(fh)
     except (OSError, json.JSONDecodeError):
         return None
@@ -24,7 +29,7 @@ def load_cache() -> Optional[dict]:
 
 def save_cache(cache: dict) -> bool:
     try:
-        with open(CACHE_FILE, "w", encoding="utf-8") as fh:
+        with open(cache_file(), "w", encoding="utf-8") as fh:
             json.dump(cache, fh)
         return True
     except OSError:
@@ -33,6 +38,6 @@ def save_cache(cache: dict) -> bool:
 
 def delete_cache() -> None:
     try:
-        os.unlink(CACHE_FILE)
+        os.unlink(cache_file())
     except OSError:
         pass

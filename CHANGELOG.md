@@ -1,5 +1,29 @@
 # Changelog — nTex2mqtt
 
+## 1.0.1 (2026-12-31)
+
+Backports from texecom2mqtt 1.3.1 (branch `1.0.1-131`). Investigating why
+1.3.1 was *less* reliable than 1.2.3 showed its serialised command queue
+could deadlock behind a truncated frame and it ignored clean TCP closes —
+both froze the app silently while staying "running". The rebuild already
+avoids those failure modes by construction, so these five protocol-level
+guards fold in on top without changing the topic layout or resilience model:
+
+-   **TCP keepalive** (10 s idle, 3 probes) on the panel socket, so a dead
+    connection is detected by the kernel instead of waiting on command
+    timeouts.
+-   **Unknown area state guard** — an area event carrying a state the enum
+    doesn't know is logged and skipped instead of corrupting area state.
+-   **Area-state refresh on priority alarm restore** — in addition to fire
+    alarm end, so the alarm entity recovers after either.
+-   **Mute panel events on graceful shutdown** — `setEventMessages(0)`
+    before closing, bounded by a 2 s timeout so a half-dead session cannot
+    delay shutdown.
+-   **Cache re-applies config overrides** — the cache now stores raw panel
+    data (panel name, number, type, area links) and rebuilds zones/areas
+    through the same config-override path on every load, so config changes
+    take effect with `cache: true` without clearing the cache.
+
 ## 1.0.0 (2026-12-31)
 
 First release of **nTex2mqtt**, an independent Python rebuild of Daniel

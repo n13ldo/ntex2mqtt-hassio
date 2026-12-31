@@ -119,7 +119,9 @@ async def run() -> int:
                 pass
             backoff = min(backoff * 2, MAX_BACKOFF_SECONDS)
     finally:
-        # Always release resources, including on cancellation.
+        # Always release resources, including on cancellation. Mute the panel's
+        # event stream first (1.3.1 backport) so it goes quiet during shutdown.
+        await panel.mute_events()
         await panel.close()
         await mqtt.close()
         mqtt_task.cancel()
