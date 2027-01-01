@@ -1,5 +1,8 @@
 {
   "name": "nTex2mqtt Home Assistant Add-on",
   "url": "https://github.com/n13ldo/ntex2mqtt-hassio",
-  "maintainer": "n13ldo"
+  "maintainer": "n13ldo",
+  "icons": {
+    "ntex2mqtt": "icon.png"
+  }
 }

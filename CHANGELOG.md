@@ -1,5 +1,11 @@
 # Changelog — nTex2mqtt
 
+## 1.0.5 (2027-01-01)
+
+Adds the app icon (transparent-background PNG, 512 px) shown for the add-on
+in Home Assistant; mapped from repository.json so the store listing picks
+it up too. No runtime change.
+
 ## 1.0.4 (2027-01-01)
 
 The serial response encodes the serial as one byte per decimal digit (the
