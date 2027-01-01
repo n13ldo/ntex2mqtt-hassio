@@ -39,26 +39,35 @@ because the discovery device (panel serial) and entity names are unchanged —
 but remove the old texecom2mqtt entities first (see below). See
 `CHANGELOG.md` for the full list.
 
-## Install alongside texecom2mqtt
+## Install
 
-nTex2mqtt is designed to sit next to the original so you can switch between
-them and compare:
+Two ways to get nTex2mqtt onto your Home Assistant:
 
-1.  Copy this folder into your Home Assistant's **`local_apps`** folder (e.g.
-    via the Samba share), the same way texecom2mqtt was added — e.g.
+1.  **Add-on store repository** (recommended): Settings → Apps → Add-on store →
+    ⋮ → **Repositories**, add `https://github.com/n13ldo/ntex2mqtt-hassio`, then
+    install **nTex2mqtt** from it.
+2.  **Local apps folder**: copy this folder into your Home Assistant's
+    **`local_apps`** folder (e.g. via the Samba share), e.g.
     `local_apps/ntex2mqtt/`. The folder name doesn't matter; the add-on slug
     comes from `config.json` (`ntex2mqtt`).
-2.  Go to **Settings → Apps → Add-on store**. Under **Local apps** you'll see
-    **nTex2mqtt**. Click **Install** (the supervisor builds the image on the
-    device — a minute or two on an HA Yellow).
-3.  **Mirror the config**: open texecom2mqtt's Configuration tab and copy its
+
+Either way the supervisor builds the image on the device (a minute or two on an
+HA Yellow). Then fill in the Configuration tab — the schema is identical to
+texecom2mqtt's, so an existing config can be copied 1:1 — and start the app.
+
+## Already using texecom2mqtt?
+
+Everything in this section only applies if the original is still installed:
+keep it available so you can switch back and compare, but run one app at a
+time, because the panel's ComIP module only serves one client at a time.
+
+1.  **Mirror the config**: open texecom2mqtt's Configuration tab and copy its
     options into nTex2mqtt's (the schema is identical, so it's a 1:1 copy —
     panel host, UDL password, MQTT broker details, area mappings).
-4.  **Clear the old entities, then run one at a time.** The panel's ComIP
-    module only serves one client at a time. Before starting nTex2mqtt for
-    the first time, delete texecom2mqtt's retained topics (its state topics
-    and the `homeassistant/*/texecom2mqtt/*/config` discovery configs) —
-    otherwise the identical device+name pairing creates `_2`-suffixed
+2.  **Clear the old entities, then run one at a time.** Before starting
+    nTex2mqtt for the first time, delete texecom2mqtt's retained topics (its
+    state topics and the `homeassistant/*/texecom2mqtt/*/config` discovery
+    configs) — otherwise the identical device+name pairing creates `_2`-suffixed
     duplicates instead of reusing the existing entity ids. After that, stop
     texecom2mqtt and start nTex2mqtt (or vice versa): entity ids, dashboards
     and automations carry over unchanged.
