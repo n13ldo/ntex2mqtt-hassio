@@ -109,7 +109,7 @@ async def test_panel_cycle():
 
     check("connect", await panel.connect())
     check("serial number", panel.tmp_serial_number == SERIAL)
-    check("serial number decodes as the digit text", panel._serial_text() == "1047262")
+    check("serial number decodes as the digit text", panel._serial_text() == "1234567")
     check("login", await panel.login("1234"))
     await panel.initialize()
 
@@ -294,7 +294,7 @@ async def test_serial_greeting():
     port = await model.start()
     panel = PanelClient(make_config(port), create_logger("warning"))
     check("connect past greeting", await panel.connect())
-    check("serial extracted past greeting", panel._serial_text() == "1047262")
+    check("serial extracted past greeting", panel._serial_text() == "1234567")
     await panel.close()
     await model.stop()
 

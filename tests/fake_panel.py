@@ -9,9 +9,9 @@ from __future__ import annotations
 
 import asyncio
 
-# One byte per decimal digit, like the real panel: serial "1047262"
-# arrives as 01 00 04 07 02 06 02.
-SERIAL = bytes([1, 0, 4, 7, 2, 6, 2])
+# One byte per decimal digit, like the real panel: serial "1234567"
+# arrives as 01 02 03 04 05 06 07.
+SERIAL = bytes([1, 2, 3, 4, 5, 6, 7])
 
 
 class FakePanel:
