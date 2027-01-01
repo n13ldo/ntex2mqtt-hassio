@@ -1,5 +1,13 @@
 # Changelog — nTex2mqtt
 
+## 1.0.6 (2027-01-01)
+
+Area discovery read the arm-mapping and code fields only from a nested
+``home_assistant`` dict, but the options schema (and the OG) keep them at
+the area top level — so the published alarm panel ignored
+``code_arm_required: false`` (HA demanded a code on every arm) and lost
+the full/part-arm state names. Both shapes are now honoured.
+
 ## 1.0.5 (2027-01-01)
 
 Adds the app icon (transparent-background PNG, 512 px) shown for the add-on

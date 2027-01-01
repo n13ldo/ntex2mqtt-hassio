@@ -299,11 +299,37 @@ async def test_serial_greeting():
     await model.stop()
 
 
+def test_area_discovery_fields():
+    """Area discovery must read code/arm fields from the area top level
+    (the options schema and the OG keep them there), not only from a
+    nested home_assistant dict; the nested form stays supported."""
+    from ntex2mqtt.discovery import build_area_discovery
+
+    topics = Topics("ntex2mqtt")
+    area = {
+        "id": "house", "name": "House", "slug": "house",
+        "full_arm": "armed_away", "part_arm_1": "armed_night",
+        "code": "1234",
+        "code_arm_required": False, "code_disarm_required": False,
+    }
+    d = build_area_discovery(area, "ntex2mqtt", topics)
+    check("top-level code_arm_required honoured", d.get("code_arm_required") is False)
+    check("top-level code honoured", d.get("code") == "1234")
+    check("top-level arm mapping", '"full_armed": "armed_away"' in d["value_template"])
+    nested = {"id": "x", "name": "X", "slug": "x",
+              "home_assistant": {"full_arm": "armed_home", "code_arm_required": True}}
+    d2 = build_area_discovery(nested, "ntex2mqtt", topics)
+    check("nested fallback still works",
+          d2.get("code_arm_required") is True
+          and '"full_armed": "armed_home"' in d2["value_template"])
+
+
 async def main():
     await test_panel_cycle()
     await test_publisher()
     await test_backports()
     await test_serial_greeting()
+    test_area_discovery_fields()
     print(f"\n{PASS} passed, {FAIL} failed")
     return 1 if FAIL else 0
 

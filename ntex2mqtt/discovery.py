@@ -78,6 +78,19 @@ def get_device_class(zone: dict) -> str:
 
 def build_area_discovery(area: dict, mqtt_prefix: str, topics) -> dict:
     ha = dict(area.get("home_assistant") or {})
+    # The options schema (and the OG) keep these at the area top level; a
+    # nested "home_assistant" dict stays supported as a fallback.
+    for key in (
+        "full_arm",
+        "part_arm_1",
+        "part_arm_2",
+        "part_arm_3",
+        "code",
+        "code_arm_required",
+        "code_disarm_required",
+    ):
+        if key in area:
+            ha[key] = area[key]
     full_arm = ha.get("full_arm")
     part_arm_1 = ha.get("part_arm_1")
     part_arm_2 = ha.get("part_arm_2")
