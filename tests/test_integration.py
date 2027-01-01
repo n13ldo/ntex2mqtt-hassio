@@ -23,7 +23,7 @@ from ntex2mqtt.protocol import (
 )
 from ntex2mqtt.publisher import StatePublisher
 from ntex2mqtt.topics import Topics
-from fake_panel import FakePanel
+from fake_panel import FakePanel, SERIAL
 
 PASS = 0
 FAIL = 0
@@ -108,8 +108,8 @@ async def test_panel_cycle():
     panel.wire_event_handlers()
 
     check("connect", await panel.connect())
-    check("serial number", panel.tmp_serial_number == b"TX2SN01")
-    check("serial number decodes as ASCII text", panel._serial_text() == "TX2SN01")
+    check("serial number", panel.tmp_serial_number == SERIAL)
+    check("serial number decodes as the digit text", panel._serial_text() == "1047262")
     check("login", await panel.login("1234"))
     await panel.initialize()
 
@@ -294,7 +294,7 @@ async def test_serial_greeting():
     port = await model.start()
     panel = PanelClient(make_config(port), create_logger("warning"))
     check("connect past greeting", await panel.connect())
-    check("serial extracted past greeting", panel._serial_text() == "TX2SN01")
+    check("serial extracted past greeting", panel._serial_text() == "1047262")
     await panel.close()
     await model.stop()
 

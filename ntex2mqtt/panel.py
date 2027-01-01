@@ -891,12 +891,14 @@ class PanelClient:
     def _serial_text(self) -> str:
         """The serial number as text.
 
-        The real panel returns ASCII digits (e.g. "1047262") in the serial
-        response — confirmed against live hardware on 2026-12-31, where the
-        original app logged ``Serial number: 1047262``. The response is 11
-        bytes total and the serial occupies the 7 bytes at offset 3.
+        The panel encodes the serial as one byte per decimal digit — the
+        live panel's serial 1047262 arrives as ``01 00 04 07 02 06 02``.
+        The original app joined the byte values as decimal strings
+        (``data.subarray(3, data.length - 1).join("")``) to render it;
+        decoding the bytes as ASCII instead produced seven control
+        characters and a device identifier of raw bytes.
         """
-        return (self.tmp_serial_number or b"").decode("ascii", errors="replace").strip()
+        return "".join(str(b) for b in (self.tmp_serial_number or b""))
 
     async def initialize(self) -> None:
         if self.device is None:

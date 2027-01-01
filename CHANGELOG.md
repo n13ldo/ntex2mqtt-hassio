@@ -1,5 +1,14 @@
 # Changelog — nTex2mqtt
 
+## 1.0.4 (2027-01-01)
+
+The serial response encodes the serial as one byte per decimal digit (the
+live panel's 1047262 arrives as ``01 00 04 07 02 06 02``); decoding the
+bytes as ASCII produced seven control characters and a device identifier
+of raw bytes. The serial text now joins the byte values as decimal
+strings, exactly as the original app did, so the identifier is the ASCII
+serial again.
+
 ## 1.0.3 (2027-01-01)
 
 The real panel emits an unsolicited greeting right after TCP accept, so the
