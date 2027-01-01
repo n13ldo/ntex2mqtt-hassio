@@ -202,20 +202,41 @@ class PanelClient:
             self.log.debug("could not enable TCP keepalive on panel socket")
 
     async def get_serial_number(self) -> Optional[bytes]:
-        """Fetch the serial number: the raw ``03 5A A2`` hello, first command."""
+        """Fetch the serial number: the raw ``03 5A A2`` hello, first command.
+
+        The real panel emits an unsolicited greeting right after TCP accept,
+        so the first read can return greeting + response (or the greeting
+        alone). Scan the accumulated bytes for the 11-byte response —
+        ``0B 5A .. <serial(7)> ..`` — and take the serial from it, skipping
+        anything in front (the original sliced the first chunk blindly and
+        picked up the greeting's bytes instead).
+        """
         self.log.debug("Fetching serial number")
+        buf = bytearray()
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + 5
         try:
             self._writer.write(bytes([0x03, 0x5A, 0xA2]))
             await self._writer.drain()
-            data = await asyncio.wait_for(self._reader.read(256), timeout=5)
-        except (OSError, asyncio.TimeoutError) as exc:
+            while True:
+                remaining = deadline - loop.time()
+                if remaining <= 0:
+                    break
+                data = await asyncio.wait_for(self._reader.read(256), timeout=remaining)
+                if not data:
+                    break
+                buf.extend(data)
+                idx = buf.find(bytes([0x0B, 0x5A]))
+                if idx >= 0 and len(buf) - idx >= 11:
+                    return bytes(buf[idx + 3 : idx + 10])
+        except OSError as exc:
             self.log.error("Serial number request failed: %s", exc)
             return None
-        if not data or len(data) < 4:
-            self.log.warning("Empty or short serial number response: %r", data)
+        except asyncio.TimeoutError:
+            self.log.warning("Serial number response timed out (got %d bytes)", len(buf))
             return None
-        # Original: data.slice(3, data.length - 1)
-        return data[3:-1]
+        self.log.warning("No serial number response within 5s (got %d bytes)", len(buf))
+        return None
 
     async def login(self, password: str) -> bool:
         self.log.info("Logging in to panel")

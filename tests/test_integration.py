@@ -281,10 +281,29 @@ async def test_backports():
     await model.stop()
 
 
+async def test_serial_greeting():
+    """The real panel emits an unsolicited greeting after TCP accept; the
+    serial fetch must scan past it instead of slicing the first chunk."""
+    print("serial with unsolicited greeting:")
+    model = FakePanel(
+        zones=12,
+        area_names=("Downstairs", "Upstairs"),
+        zone_defs=zone_defs(),
+        greeting=b"WELCOME\r\n",
+    )
+    port = await model.start()
+    panel = PanelClient(make_config(port), create_logger("warning"))
+    check("connect past greeting", await panel.connect())
+    check("serial extracted past greeting", panel._serial_text() == "TX2SN01")
+    await panel.close()
+    await model.stop()
+
+
 async def main():
     await test_panel_cycle()
     await test_publisher()
     await test_backports()
+    await test_serial_greeting()
     print(f"\n{PASS} passed, {FAIL} failed")
     return 1 if FAIL else 0
 

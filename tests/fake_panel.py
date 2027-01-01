@@ -18,10 +18,12 @@ class FakePanel:
         zones: int = 12,
         area_names=("Downstairs", "Upstairs"),
         zone_defs: dict | None = None,
+        greeting: bytes = b"",
     ) -> None:
         self.zones = zones
         self.area_names = list(area_names)
         self.zone_defs = zone_defs or {}
+        self.greeting = greeting
         self.received: list[tuple[int, bytes]] = []
         self.server: asyncio.Server | None = None
         self.port: int | None = None
@@ -53,6 +55,11 @@ class FakePanel:
         hello_done = False
         self._writers.append(writer)
         try:
+            if self.greeting:
+                # The real panel emits an unsolicited greeting right after
+                # TCP accept; it lands in the client's first read.
+                writer.write(self.greeting)
+                await writer.drain()
             while True:
                 data = await reader.read(4096)
                 if not data:

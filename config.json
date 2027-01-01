@@ -1,6 +1,6 @@
 {
   "name": "nTex2mqtt",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "slug": "ntex2mqtt",
   "description": "Add-on to interface with Texecom Premier Elite alarm panels using MQTT (fixed rebuild of texecom2mqtt)",
   "url": "https://github.com/n13ldo/ntex2mqtt-hassio",

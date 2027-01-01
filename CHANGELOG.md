@@ -1,5 +1,15 @@
 # Changelog — nTex2mqtt
 
+## 1.0.3 (2027-01-01)
+
+The real panel emits an unsolicited greeting right after TCP accept, so the
+serial fetch's first read returned the greeting's bytes instead of the
+11-byte serial response — the MQTT device identifier became seven raw bytes
+(`01 00 04 07 02 06 02`) instead of the ASCII serial `1047262`. The fetch now
+scans the accumulated bytes for the `0B 5A` response and extracts the serial
+from it, skipping anything in front. The simulated panel gained a greeting
+option and a regression test covers it.
+
 ## 1.0.2 (2026-12-31)
 
 nTex2mqtt now presents itself as **ntex2mqtt** everywhere in HA instead of
