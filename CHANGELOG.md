@@ -1,5 +1,17 @@
 # Changelog — nTex2mqtt
 
+## 1.0.7 (2027-01-01)
+
+A live session could stop streaming events while the panel still ACKed
+arm/disarm commands: the command succeeded on the wire but the area state
+never moved, so the alarm stayed ``disarmed`` until the add-on was
+restarted. The area state is now watched for a short grace window after
+every ACK, and a session that never reports a change is dropped so the
+reconnect re-makes the event subscription. The reconnect backoff also
+resets after a session that reached "Application ready", so a healthy
+panel no longer inherits a 60 s deaf window for its next hiccup. Panel
+frames are logged at trace level.
+
 ## 1.0.6 (2027-01-01)
 
 Area discovery read the arm-mapping and code fields only from a nested

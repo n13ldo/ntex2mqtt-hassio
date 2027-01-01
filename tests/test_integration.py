@@ -14,6 +14,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 from ntex2mqtt.log import create_logger
 from ntex2mqtt.panel import PanelClient
 from ntex2mqtt.protocol import (
+    ARM_STATE_CHECK_SECONDS,
     AreaState,
     Command,
     LogEventGroupType,
@@ -324,11 +325,32 @@ def test_area_discovery_fields():
           and '"full_armed": "armed_home"' in d2["value_template"])
 
 
+async def test_ack_without_events_refreshes():
+    print("ack without events:")
+    model = FakePanel(zones=12, area_names=("Downstairs", "Upstairs"), zone_defs=zone_defs())
+    port = await model.start()
+    panel = PanelClient(make_config(port), create_logger("warning"))
+    panel.wire_event_handlers()
+    check("connect", await panel.connect())
+    check("login", await panel.login("1234"))
+    await panel.initialize()
+    area1 = panel.areas[0]
+    check("arm acks", await panel.arm(area1, 0))
+    # The fake panel ACKs arms but never emits an area event, exactly like
+    # the live session that went deaf: the watcher must drop the connection
+    # once the grace window expires so the next connect resubscribes.
+    await asyncio.sleep(ARM_STATE_CHECK_SECONDS + 1)
+    check("deaf session refreshed", not panel.is_connected())
+    await panel.close()
+    await model.stop()
+
+
 async def main():
     await test_panel_cycle()
     await test_publisher()
     await test_backports()
     await test_serial_greeting()
+    await test_ack_without_events_refreshes()
     test_area_discovery_fields()
     print(f"\n{PASS} passed, {FAIL} failed")
     return 1 if FAIL else 0

@@ -28,8 +28,13 @@ from .topics import Topics
 MAX_BACKOFF_SECONDS = 60
 
 
-async def _panel_session(config: dict, panel: PanelClient, log) -> None:
-    """One connect -> login -> initialize -> run-until-disconnect cycle."""
+async def _panel_session(config: dict, panel: PanelClient, log) -> bool:
+    """One connect -> login -> initialize -> run-until-disconnect cycle.
+
+    Returns True when the session reached "Application ready", so the run
+    loop can tell a healthy session from a connect-time failure and reset
+    the reconnect backoff accordingly.
+    """
     if not await panel.connect():
         raise PanelError("could not connect to panel")
     if not await panel.login(config["texecom"]["udl_password"]):
@@ -37,6 +42,7 @@ async def _panel_session(config: dict, panel: PanelClient, log) -> None:
     await panel.initialize()
     # Block until the panel connection drops.
     await panel.wait_disconnected()
+    return True
 
 
 async def _mqtt_connect(mqtt: MqttService, log) -> None:
@@ -106,6 +112,10 @@ async def run() -> int:
                     log.warning("Panel session ended: %s", exc)
                 else:
                     log.info("Panel disconnected")
+                    if session_task.result():
+                        # A session that reached ready is proof the panel is
+                        # well; don't carry the backoff into its next hiccup.
+                        backoff = 1
 
             await panel.close()
 

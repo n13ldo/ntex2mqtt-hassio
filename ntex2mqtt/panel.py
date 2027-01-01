@@ -45,6 +45,7 @@ from .protocol import (
     CMD_RESPONSE_ACK,
     CMD_RESPONSE_NAK,
     CMD_TIMEOUT_SECONDS,
+    ARM_STATE_CHECK_SECONDS,
     area_count,
     area_identifier,
     create_arm_input,
@@ -267,6 +268,7 @@ class PanelClient:
         self._sent_commands[seq] = {"future": future, "command": command}
         self._writer.write(frame)
         await self._writer.drain()
+        self.log.log(5, "TX seq=%d cmd=%d body=%s", seq, command, body.hex(" ") or "-")
         last_error: Optional[Exception] = None
         for attempt in range(1, CMD_RETRIES + 1):
             try:
@@ -296,6 +298,7 @@ class PanelClient:
         self._sent_commands.pop(frame.sequence, None)
 
     async def _handle_frame(self, frame) -> None:
+        self.log.log(5, "RX %s", frame)
         if isinstance(frame, ResponseFrame):
             self._resolve_response(frame)
         elif isinstance(frame, MessageFrame):
@@ -677,6 +680,7 @@ class PanelClient:
             self.log.warning("could not arm %s (non-ACK)", area["name"])
             self._trigger_disconnect()
             return False
+        asyncio.get_running_loop().create_task(self._watch_state_change(area, "arm"))
         return True
 
     async def disarm(self, area: dict) -> bool:
@@ -695,7 +699,28 @@ class PanelClient:
             self.log.warning("could not disarm %s (non-ACK)", area["name"])
             self._trigger_disconnect()
             return False
+        asyncio.get_running_loop().create_task(self._watch_state_change(area, "disarm"))
         return True
+
+    async def _watch_state_change(self, area: dict, what: str) -> None:
+        """Self-heal: the panel can ACK a command and then stop streaming
+        events (observed live: arms ACKed but no area state ever arrived,
+        leaving the app deaf until a restart). If the area state has not
+        moved within the grace window, drop the session so the next connect
+        re-makes the event subscription."""
+        before = area["status"]
+        try:
+            await asyncio.sleep(ARM_STATE_CHECK_SECONDS)
+        except asyncio.CancelledError:
+            return
+        if not self.is_connected() or area["status"] != before:
+            return
+        self.log.warning(
+            "panel ACKed %s for %s but reported no state change; refreshing session",
+            what,
+            area["name"],
+        )
+        self._trigger_disconnect()
 
     async def reset(self, area: dict) -> bool:
         self.log.info("Remotely resetting %s", area["name"])

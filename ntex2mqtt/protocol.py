@@ -27,6 +27,7 @@ from .crc8 import crc8
 HEADER_START = ord("t")  # 't'
 CMD_TIMEOUT_SECONDS = 3.5  # original CMD_TIMEOUT = 3500 ms
 CMD_RETRIES = 5  # original CMD_RETRIES
+ARM_STATE_CHECK_SECONDS = 12  # grace for the panel to report the new area state
 CMD_RESPONSE_ACK = 0x06
 CMD_RESPONSE_NAK = 0x15
 
